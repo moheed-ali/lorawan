@@ -1,0 +1,267 @@
+/*
+ * Copyright (c) 2026 University of Bologna
+ *
+ * SPDX-License-Identifier: GPL-2.0-only
+ *
+ * Author: Alessandro Aimi <alessandro.aimi@unibo.it>
+ */
+
+#include "ns3/basic-energy-source-helper.h"
+#include "ns3/core-module.h"
+#include "ns3/lorawan-module.h"
+#include "ns3/mobility-helper.h"
+#include "ns3/point-to-point-helper.h"
+
+using namespace ns3;
+using namespace lorawan;
+
+/**
+ * Print initial configuration.
+ *
+ * \param nDevs Number of end devices.
+ * \param nGws Number of gateways.
+ * \param areaKm2 Simulation area [km^2].
+ * \param allocation Parameter allocation to devices.
+ * \param filename A string containing the path to the output file.
+ */
+void
+PrintConfigSetup(uint32_t nDevs, uint32_t nGws, double areaKm2)
+
+{
+    std::stringstream ss;
+    ss << "Area: " << areaKm2 << " km^2, Density: " << nDevs / areaKm2 << " devs/km^2, "
+       << nGws / areaKm2 << " gws/km^2\n";
+    ss << "\nAll configurations terminated. Starting simulation...\n\n"
+       << "--------------------------------------------------------------------------------"
+       << std::endl;
+    std::cout << ss.str();
+}
+
+int
+main(int argc, char* argv[])
+{
+    /***************************
+     *  Simulation parameters  *
+     ***************************/
+
+    uint32_t simHours = 25;
+    double areaSideMeters = 9200;
+    uint32_t endDevNum = 2;
+    uint32_t gwNum = 1;
+
+    /* Expose parameters to command line */
+    {
+        CommandLine cmd(__FILE__);
+        cmd.AddValue("hoursNum", "Number of hours to simulate", simHours);
+        cmd.AddValue("sideLength", "Side length (meters) of the placement square", areaSideMeters);
+        cmd.AddValue("devNum", "Number of devices to simulate", endDevNum);
+        cmd.AddValue("gwNum", "Number of gateways to simulate", gwNum);
+        cmd.Parse(argc, argv);
+        NS_ASSERT((simHours > 0) && (endDevNum > 0));
+        NS_ASSERT((gwNum > 0) && (areaSideMeters > 0));
+    }
+    Time simStopTime = Hours(simHours);
+
+    /* Logging options */
+    {
+        //!> Requirement: build ns3 with debug option
+        LogComponentEnable("NetworkScheduler", LOG_LEVEL_ALL);
+        LogComponentEnableAll(LOG_PREFIX_FUNC);
+        LogComponentEnableAll(LOG_PREFIX_NODE);
+        LogComponentEnableAll(LOG_PREFIX_TIME);
+    }
+
+    /******************
+     *  Radio Channel *
+     ******************/
+
+    Ptr<LoraChannel> channel;
+    auto loss = CreateObject<LogDistancePropagationLossModel>();
+    auto shadowing = CreateObject<RandomPropagationLossModel>();
+    {
+        // Delay obtained from distance and speed of light in vacuum (constant)
+        Ptr<PropagationDelayModel> delay = CreateObject<ConstantSpeedPropagationDelayModel>();
+
+        // Path loss taken from experimental results in
+        // https://doi.org/10.1109/VTC2021-Fall52928.2021.9625531
+        double e = 1.58;
+        double l0 = 85.01;
+        double s = 9.9;
+
+        loss->SetPathLossExponent(e);
+        loss->SetReference(1, l0);
+        auto rand = "ns3::NormalRandomVariable[Variance=" + std::to_string(pow(s, 2)) + "]";
+        shadowing->SetAttribute("Variable", StringValue(rand));
+
+        channel = CreateObject<LoraChannel>(loss, delay);
+    }
+
+    /**************
+     *  Mobility  *
+     **************/
+
+    MobilityHelper mobilityGw;
+    MobilityHelper mobilityEd;
+    {
+        ObjectFactory sideRV("ns3::UniformRandomVariable", "Max", DoubleValue(areaSideMeters));
+        ObjectFactory hightRV("ns3::UniformRandomVariable");
+
+        // Gateway mobility
+        mobilityGw.SetMobilityModel("ns3::ConstantPositionMobilityModel");
+        hightRV.Set("Min", DoubleValue(5), "Max", DoubleValue(30));
+        mobilityGw.SetPositionAllocator("ns3::RandomBoxPositionAllocator",
+                                        "X",
+                                        PointerValue(sideRV.Create()),
+                                        "Y",
+                                        PointerValue(sideRV.Create()),
+                                        "Z",
+                                        PointerValue(hightRV.Create()));
+
+        // End Device mobility
+        mobilityEd.SetMobilityModel("ns3::ConstantPositionMobilityModel");
+        hightRV.Set("Min", DoubleValue(2), "Max", DoubleValue(5));
+        mobilityEd.SetPositionAllocator("ns3::RandomBoxPositionAllocator",
+                                        "X",
+                                        PointerValue(sideRV.Create()),
+                                        "Y",
+                                        PointerValue(sideRV.Create()),
+                                        "Z",
+                                        PointerValue(hightRV.Create()));
+    }
+
+    /******************
+     *  Create Nodes  *
+     ******************/
+    NodeContainer endDeviceNodes;
+    NodeContainer gatewayNodes;
+    Ptr<Node> networkServerNode;
+    {
+        endDeviceNodes.Create(endDevNum);
+        mobilityEd.Install(endDeviceNodes);
+
+        gatewayNodes.Create(gwNum);
+        mobilityGw.Install(gatewayNodes);
+
+        networkServerNode = CreateObject<Node>();
+    }
+
+    /************************
+     *  Create Net Devices  *
+     ************************/
+
+    LoraHelper helper;
+    NetDeviceContainer endDeviceLoraNetDevices;
+    P2PGwRegistration_t gwRegistration;
+    {
+        /* LoRaWAN stack */
+        helper.EnablePacketTracking();
+
+        // Physical layer settings
+        LoraPhyHelper phyHelper;
+        phyHelper.SetChannel(channel);
+
+        // Mac layer settings
+        LorawanMacHelper macHelper;
+        macHelper.SetRegion(LorawanMacHelper::EU);
+        auto addrGen = CreateObject<LoraDeviceAddressGenerator>();
+        macHelper.SetAddressGenerator(addrGen);
+
+        // Create the LoraNetDevices of the end devices
+        phyHelper.SetDeviceType(LoraPhyHelper::DeviceType::ED);
+        macHelper.SetDeviceType(LorawanMacHelper::DeviceType::ED_A);
+        endDeviceLoraNetDevices = helper.Install(phyHelper, macHelper, endDeviceNodes);
+
+        // Create the LoraNetDevices of the gateways
+        phyHelper.SetDeviceType(LoraPhyHelper::DeviceType::GW);
+        macHelper.SetDeviceType(LorawanMacHelper::DeviceType::GW);
+        helper.Install(phyHelper, macHelper, gatewayNodes);
+
+        /* PointToPoint links between gateways and server */
+        PointToPointHelper p2p;
+        p2p.SetDeviceAttribute("DataRate", StringValue("5Mbps"));
+        p2p.SetChannelAttribute("Delay", StringValue("2ms"));
+
+        // Store network server app registration details for later
+        for (auto gw = gatewayNodes.Begin(); gw != gatewayNodes.End(); ++gw)
+        {
+            auto p2pNDevs = p2p.Install(networkServerNode, *gw);
+            gwRegistration.emplace_back(DynamicCast<PointToPointNetDevice>(p2pNDevs.Get(0)), *gw);
+        }
+    }
+
+    /*************************
+     *  Create Applications  *
+     *************************/
+
+    {
+        // Install ED applications
+        PeriodicSenderHelper appHelper;
+        appHelper.SetPacketSize(43);
+        appHelper.SetPeriod(Minutes(20));
+        appHelper.Install(endDeviceNodes);
+
+        // Install GW applications
+        ForwarderHelper forHelper;
+        forHelper.Install(gatewayNodes);
+
+        // Install NS application
+        NetworkServerHelper nsHelper;
+        nsHelper.SetGatewaysP2P(gwRegistration);
+        nsHelper.SetEndDevices(endDeviceNodes);
+        nsHelper.Install(networkServerNode);
+    }
+
+    /************************
+     * Install Energy Model *
+     ************************/
+
+    energy::EnergySourceContainer sources;
+    {
+        // Configure and install energy source model on devices
+        BasicEnergySourceHelper basicSourceHelper;
+        basicSourceHelper.Set("BasicEnergySourceInitialEnergyJ",
+                              DoubleValue(11.88)); // Energy in J of 1 mAH battery
+        basicSourceHelper.Set("BasicEnergySupplyVoltageV", DoubleValue(3.3));
+        basicSourceHelper.Set("PeriodicEnergyUpdateInterval",
+                              TimeValue(Hours(5))); // Only update on demand
+        sources = basicSourceHelper.Install(endDeviceNodes);
+
+        // Configure and install energy consumption model on devices
+        LoraRadioEnergyModelHelper radioEnergyHelper;
+        radioEnergyHelper.SetTxCurrentModel("ns3::LinearLoraTxCurrentModel");
+        radioEnergyHelper.Install(endDeviceLoraNetDevices, sources);
+    }
+
+    /*************************************************
+     *  Parameter allocation, metrics and simulation *
+     *************************************************/
+
+    {
+        // Setup Rx/Tx parameters
+
+        // Add path loss variance
+        loss->SetNext(shadowing);
+    }
+
+    PrintConfigSetup(endDevNum, gatewayNodes.GetN(), std::pow(areaSideMeters / 1000, 2));
+
+    // Start simulation
+    Simulator::Stop(Hours(simHours) + Seconds(10));
+    Simulator::Run();
+    std::cout << "--------------------------------------------------------------------------------"
+              << std::endl;
+
+    LoraPacketTracker& tracker = helper.GetPacketTracker();
+    std::cout << tracker.CountMacPacketsGlobally(Time(0), simStopTime + Hours(1)) << std::endl;
+
+    for (auto it = sources.Begin(); it != sources.End(); it++)
+    {
+        auto s = *it;
+        std::cout << "[" << s->GetNode()->GetId()
+                  << "] Battery level: " << s->GetEnergyFraction() * 100 << "%" << std::endl;
+    }
+
+    Simulator::Destroy();
+
+    return 0;
+}
