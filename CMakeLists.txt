@@ -46,6 +46,7 @@ set(source_files
     helper/forwarder-helper.cc
     helper/network-server-helper.cc
     helper/lora-packet-tracker.cc
+    helper/custom-tracker.cc
 )
 
 set(header_files
@@ -96,6 +97,7 @@ set(header_files
     helper/forwarder-helper.h
     helper/network-server-helper.h
     helper/lora-packet-tracker.h
+    helper/custom-tracker.h
 )
 
 build_lib(

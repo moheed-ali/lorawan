@@ -8,6 +8,7 @@
 
 #include "ns3/basic-energy-source-helper.h"
 #include "ns3/core-module.h"
+#include "ns3/custom-tracker.h"
 #include "ns3/lorawan-module.h"
 #include "ns3/mobility-helper.h"
 #include "ns3/point-to-point-helper.h"
@@ -65,7 +66,7 @@ main(int argc, char* argv[])
     /* Logging options */
     {
         //!> Requirement: build ns3 with debug option
-        LogComponentEnable("NetworkScheduler", LOG_LEVEL_ALL);
+        LogComponentEnable("CustomTracker", LOG_LEVEL_ALL);
         LogComponentEnableAll(LOG_PREFIX_FUNC);
         LogComponentEnableAll(LOG_PREFIX_NODE);
         LogComponentEnableAll(LOG_PREFIX_TIME);
@@ -149,12 +150,12 @@ main(int argc, char* argv[])
      *  Create Net Devices  *
      ************************/
 
-    LoraHelper helper;
     NetDeviceContainer endDeviceLoraNetDevices;
+    NetDeviceContainer gatewayLoraNetDevices;
     P2PGwRegistration_t gwRegistration;
     {
         /* LoRaWAN stack */
-        helper.EnablePacketTracking();
+        LoraHelper helper;
 
         // Physical layer settings
         LoraPhyHelper phyHelper;
@@ -174,7 +175,7 @@ main(int argc, char* argv[])
         // Create the LoraNetDevices of the gateways
         phyHelper.SetDeviceType(LoraPhyHelper::DeviceType::GW);
         macHelper.SetDeviceType(LorawanMacHelper::DeviceType::GW);
-        helper.Install(phyHelper, macHelper, gatewayNodes);
+        gatewayLoraNetDevices = helper.Install(phyHelper, macHelper, gatewayNodes);
 
         /* PointToPoint links between gateways and server */
         PointToPointHelper p2p;
@@ -215,7 +216,6 @@ main(int argc, char* argv[])
      * Install Energy Model *
      ************************/
 
-    energy::EnergySourceContainer sources;
     {
         // Configure and install energy source model on devices
         BasicEnergySourceHelper basicSourceHelper;
@@ -224,7 +224,7 @@ main(int argc, char* argv[])
         basicSourceHelper.Set("BasicEnergySupplyVoltageV", DoubleValue(3.3));
         basicSourceHelper.Set("PeriodicEnergyUpdateInterval",
                               TimeValue(Hours(5))); // Only update on demand
-        sources = basicSourceHelper.Install(endDeviceNodes);
+        auto sources = basicSourceHelper.Install(endDeviceNodes);
 
         // Configure and install energy consumption model on devices
         LoraRadioEnergyModelHelper radioEnergyHelper;
@@ -243,6 +243,12 @@ main(int argc, char* argv[])
         loss->SetNext(shadowing);
     }
 
+    CustomTracker tracker;
+    tracker.ConnectUplinkPhyTraces(
+        NetDeviceContainer(endDeviceLoraNetDevices, gatewayLoraNetDevices));
+    tracker.EnableSimulationTimePrinting(Hours((double)simHours / 10));
+    tracker.EnablePeriodicDataCleanup(Minutes(30));
+
     PrintConfigSetup(endDevNum, gatewayNodes.GetN(), std::pow(areaSideMeters / 1000, 2));
 
     // Start simulation
@@ -251,15 +257,16 @@ main(int argc, char* argv[])
     std::cout << "--------------------------------------------------------------------------------"
               << std::endl;
 
-    LoraPacketTracker& tracker = helper.GetPacketTracker();
-    std::cout << tracker.CountMacPacketsGlobally(Time(0), simStopTime + Hours(1)) << std::endl;
-
-    for (auto it = sources.Begin(); it != sources.End(); it++)
+    for (auto it = endDeviceNodes.Begin(); it != endDeviceNodes.End(); it++)
     {
-        auto s = *it;
-        std::cout << "[" << s->GetNode()->GetId()
-                  << "] Battery level: " << s->GetEnergyFraction() * 100 << "%" << std::endl;
+        auto s = (*it)->GetObject<energy::EnergySourceContainer>()->Get(0);
+        std::cout << "[" << (*it)->GetId() << "] Battery level: " << s->GetEnergyFraction() * 100
+                  << "%" << std::endl;
     }
+
+    tracker.PrintTotalPacketOutcomes("");
+    tracker.PrintTotalDuplicationStatistics("");
+    CustomTracker::PrintTotalDeviceEnergyConsumption("", endDeviceNodes);
 
     Simulator::Destroy();
 
