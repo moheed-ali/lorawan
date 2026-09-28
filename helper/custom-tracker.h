@@ -161,11 +161,11 @@ class CustomTracker
     void EnableSimulationTimePrinting(Time interval);
 
     /**
-     * For memory management, periodically update traced metrics with collected data and flush it.
+     * Manage memory usage by discarding old packets crossing a certain age threshold.
      *
-     * \param interval The time period of the interval.
+     * \param oldPacketThreshold The time threshold to flag a packet for deletion.
      */
-    void EnablePeriodicDataCleanup(Time interval = Hours(12));
+    void EnableOldDataCleanup(Time oldPacketThreshold);
 
   private:
     ///////////////////////////////
@@ -283,12 +283,24 @@ class CustomTracker
      */
     void UnderSensitivityCallback(Ptr<const Packet> p, uint32_t id);
 
+    ////////////////
+    // Management //
+    ////////////////
+
+    /**
+     * If the class threshold has expired since last cleanup, drop older packets.
+     */
+    void CleanupOldPackets();
+
     std::unordered_map<Ptr<const Packet>, PhyPktStatus>
         m_phyData; //!< Packet map of PHY layer metrics
 
     TracedMetrics m_metrics; //!< Counters for metrics traced over time
 
-    time_t m_lastTimePrint; //!< Store timestamp of last simulation time print to stdout
+    Time m_oldPacketThreshold; //!< Threshold for old packet deletion flagging and periodicity
+
+    Time m_lastPacketCleanup; //!< Store Time of last call to CleanupOldPackets
+    time_t m_lastTimePrint;   //!< Store timestamp of last simulation time print to stdout
 };
 
 } // namespace lorawan

@@ -203,18 +203,9 @@ CustomTracker::EnableSimulationTimePrinting(Time interval)
 }
 
 void
-CustomTracker::EnablePeriodicDataCleanup(Time interval)
+CustomTracker::EnableOldDataCleanup(Time oldPacketThreshold)
 {
-    auto now = Simulator::Now();
-    if (now > Seconds(0))
-    {
-        m_metrics.outcomes += CountPacketOutcomes();
-        m_metrics.duplication += GetDuplicationStats();
-        // remove entries older than 10 seconds
-        auto t = now - Seconds(10);
-        std::erase_if(m_phyData, [&t](const auto& p) { return p.second.sendTime <= t; });
-    }
-    Simulator::Schedule(interval, &CustomTracker::EnablePeriodicDataCleanup, this, interval);
+    m_oldPacketThreshold = oldPacketThreshold;
 }
 
 ////////////////////////
@@ -320,6 +311,7 @@ CustomTracker::TransmissionStartCallback(Ptr<const Packet> p, uint32_t id)
     NS_LOG_DEBUG("PHY packet " << p << " was transmitted by device " << id);
     PhyPktStatus status = {.sendTime = Now(), .senderId = id};
     m_phyData.emplace(p, status);
+    CleanupOldPackets();
 }
 
 void
@@ -362,6 +354,22 @@ CustomTracker::UnderSensitivityCallback(Ptr<const Packet> p, uint32_t id)
 {
     NS_LOG_DEBUG("PHY packet " << p << " was lost because under sensitivity at gateway " << id);
     m_phyData.at(p).outcomes.emplace(id, UNDER_SENSITIVITY);
+}
+
+////////////////
+// Management //
+////////////////
+
+void
+CustomTracker::CleanupOldPackets()
+{
+    if (m_oldPacketThreshold.IsStrictlyPositive() &&
+        Now() >= m_lastPacketCleanup + m_oldPacketThreshold)
+    {
+        auto t = Now() - m_oldPacketThreshold;
+        std::erase_if(m_phyData, [&t](const auto& p) { return p.second.sendTime <= t; });
+        m_lastPacketCleanup = Now();
+    }
 }
 
 } // namespace lorawan
