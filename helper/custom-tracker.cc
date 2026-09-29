@@ -209,75 +209,6 @@ CustomTracker::EnablePeriodicPrintingOfDeviceMetrics(NodeContainer endDevices,
 }
 
 void
-CustomTracker::PrintTotalPacketOutcomes(std::string&& filename)
-{
-    m_metrics.outcomes += CountPacketOutcomes();
-    auto oc = m_metrics.outcomes;
-
-    std::ofstream outputFile;
-    outputFile.open(filename.c_str(), std::ofstream::out | std::ofstream::trunc);
-    outputFile << "Sent,Received,Interfered,LostBecauseTx,NoFreeReceivers,UnderSensitivity\n";
-    outputFile << oc.to_csv_line();
-    outputFile.close();
-
-    auto s = oc.sent;
-    std::cout << "• Sent: " << s << ", " << double(oc.received) / s * 100 << "% PDR, "
-              << double(oc.interfered) / s * 100 << "% Interfered, "
-              << double(oc.lostBecauseTx) / s * 100 << "% LostBecauseTx, "
-              << double(oc.noFreeReceiver) / s * 100 << "% NoFreeReceivers, "
-              << double(oc.underSensitivity) / s * 100 << "% UnderSensitivity\n"
-              << std::endl;
-}
-
-void
-CustomTracker::PrintTotalDuplicationStatistics(std::string&& filename)
-{
-    m_metrics.duplication += GetDuplicationStats();
-    auto dupl = m_metrics.duplication.avg();
-
-    std::ofstream outputFile;
-    outputFile.open(filename.c_str(), std::ofstream::out | std::ofstream::trunc);
-    outputFile << "Duplications\n" << std::setprecision(10) << dupl << std::endl;
-    outputFile.close();
-
-    std::cout << "• Duplications: " << dupl << "\n" << std::endl;
-}
-
-void
-CustomTracker::PrintTotalDeviceEnergyConsumption(std::string&& filename, const NodeContainer& c)
-{
-    auto totalEnergyJ = GetTotalDeviceEnergyConsumption(c);
-
-    std::ofstream outputFile;
-    outputFile.open(filename.c_str(), std::ofstream::out | std::ofstream::trunc);
-    outputFile << "TotalEnergyJ\n" << std::setprecision(10) << totalEnergyJ << std::endl;
-    outputFile.close();
-
-    std::cout << "• TotalEnergy: " << totalEnergyJ << "J\n" << std::endl;
-}
-
-void
-CustomTracker::PrintTxParamAllocationShares(const Allocation_t& allocation,
-                                            std::string filename,
-                                            std::stringstream& ss)
-{
-    ss << "\n|- # params:    ";
-    std::ofstream outputFile;
-    outputFile.open(filename.c_str(), std::ofstream::out | std::ofstream::trunc);
-    outputFile << "SF,TP_dBm,share\n";
-    for (const auto& [sf, subMap] : allocation)
-    {
-        for (const auto& [tp, num] : subMap)
-        {
-            ss << "SF" << (unsigned)sf << "_" << (unsigned)tp << "dBm:" << num << " ";
-            outputFile << (unsigned)sf << "," << (unsigned)tp << "," << num << "\n";
-        }
-        ss << "\n                ";
-    }
-    outputFile.close();
-}
-
-void
 CustomTracker::EnableSimulationTimePrinting(Time interval)
 {
     time_t oldTime = m_lastTimePrint;
@@ -297,45 +228,6 @@ CustomTracker::EnableOldDataCleanup(Time oldPacketThreshold)
 ////////////////////////
 // Counting Functions //
 ////////////////////////
-
-CustomTracker::OutcomeCounter
-CustomTracker::CountPacketOutcomes() const
-{
-    OutcomeCounter oc;
-    auto threshold = Now() - Seconds(3);
-    for (const auto& [packet, data] : m_phyData)
-    {
-        if (data.sendTime > threshold)
-        {
-            continue;
-        }
-        oc.sent++;
-        PhyPktOutcome best = UNDER_SENSITIVITY;
-        for (const auto& [_, o] : data.outcomes)
-        {
-            best = (o < best) ? o : best;
-        }
-        switch (best)
-        {
-        case RECEIVED:
-            oc.received++;
-            break;
-        case INTERFERED:
-            oc.interfered++;
-            break;
-        case LOST_BECAUSE_TX:
-            oc.lostBecauseTx++;
-            break;
-        case NO_FREE_RECEIVERS:
-            oc.noFreeReceiver++;
-            break;
-        case UNDER_SENSITIVITY:
-            oc.underSensitivity++;
-            break;
-        }
-    }
-    return oc;
-}
 
 CustomTracker::DevOutCount_t
 CustomTracker::CountDevicePacketOutcomes(Time startTime, Time stopTime) const
@@ -374,34 +266,6 @@ CustomTracker::CountDevicePacketOutcomes(Time startTime, Time stopTime) const
         }
     }
     return doc;
-}
-
-CustomTracker::PacketDuplication
-CustomTracker::GetDuplicationStats() const
-{
-    PacketDuplication pd;
-    auto threshold = Now() - Seconds(3);
-    for (const auto& [packet, data] : m_phyData)
-    {
-        if (data.sendTime > threshold)
-        {
-            continue;
-        }
-        bool rec = false;
-        for (const auto& [gw, o] : data.outcomes)
-        {
-            if (o == RECEIVED)
-            {
-                if (!rec)
-                {
-                    pd.uniqueRecv++;
-                    rec = true;
-                }
-                pd.totalRecv++;
-            }
-        }
-    }
-    return pd;
 }
 
 CustomTracker::DevDupStats_t
@@ -447,28 +311,6 @@ CustomTracker::CountDeviceTrafficStats(Time startTime, Time stopTime) const
         ts.totalToA += data.timeOnAir;
     }
     return dts;
-}
-
-double
-CustomTracker::GetTotalDeviceEnergyConsumption(const NodeContainer& c)
-{
-    double totalEnergyJ = 0;
-    for (auto it = c.Begin(); it < c.End(); it++)
-    {
-        if (auto esc = (*it)->GetObject<energy::EnergySourceContainer>(); esc)
-        {
-            auto demc = esc->Get(0)->FindDeviceEnergyModels("ns3::LoraRadioEnergyModel");
-            if (demc.GetN() > 0)
-            {
-                totalEnergyJ += demc.Get(0)->GetTotalEnergyConsumption();
-            }
-        }
-    }
-    if (totalEnergyJ == 0)
-    {
-        NS_LOG_WARN("totalEnergyJ == 0, did you install LoraRadioEnergyModel on devices?");
-    }
-    return totalEnergyJ;
 }
 
 ////////////////////////////

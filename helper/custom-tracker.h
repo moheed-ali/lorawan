@@ -99,19 +99,6 @@ class CustomTracker
         TrafficStats& operator+=(const TrafficStats& ts);
     };
 
-    /**
-     * \ingroup lorawan
-     *
-     * Stores total counters for all metrics traced over time.
-     */
-    struct TracedMetrics
-    {
-        OutcomeCounter outcomes;       //!< Track all simulation outcomes over time
-        PacketDuplication duplication; //!< Track all packet duplications over time
-    };
-
-    using Allocation_t = std::map<uint8_t, std::map<uint8_t, double>>;
-
   public:
     CustomTracker();  //!< Default constructor
     ~CustomTracker(); //!< Destructor
@@ -130,45 +117,6 @@ class CustomTracker
     void EnablePeriodicPrintingOfDeviceMetrics(NodeContainer endDevices,
                                                const std::string& filename,
                                                Time interval);
-
-    /**
-     * Print network's total packet reception outcomes to a file.
-     *
-     * \see CountTotalPacketOutcomes for more details.
-     *
-     * \param filename A string containing the path to the output file.
-     */
-    void PrintTotalPacketOutcomes(std::string&& filename);
-
-    /**
-     * Print network's packet duplication statistics to a file.
-     *
-     * \see CountDuplicationStatistics for more details.
-     *
-     * \param filename A string containing the path to the output file.
-     */
-    void PrintTotalDuplicationStatistics(std::string&& filename);
-
-    /**
-     * Print total energy consumed by end devices up to now.
-     *
-     * \see GetTotalDeviceEnergyConsumption for more details.
-     *
-     * \param filename A string containing the path to the output file.
-     * \param c Container for the end device nodes to be considered.
-     */
-    static void PrintTotalDeviceEnergyConsumption(std::string&& filename, const NodeContainer& c);
-
-    /**
-     * Print SF and transmission power allocation of devices.
-     *
-     * \param allocation Parameter allocation to devices.
-     * \param filename A string containing the path to the output file.
-     * \param ss A string stream for printing to standard output.
-     */
-    static void PrintTxParamAllocationShares(const Allocation_t& allocation,
-                                             std::string filename,
-                                             std::stringstream& ss);
 
     /**
      * Periodically prints the simulation time to the standard output.
@@ -194,11 +142,11 @@ class CustomTracker
     ///////////////////////////////
 
     /**
+     * Collect per-device packet reception outcomes over a time frame.
+     *
      * Count packet reception outcomes of the network to evaluate PHY layer performance and returns
      * them as a fixed-size array. For each packet stored in this class, we select one outcome over
-     * all receivers and add it to the respective counter. Packets sent less than 2 seconds from the
-     * current simulation time are not considered because they may have an incomplete set of
-     * outcomes.
+     * all receivers and add it to the respective counter.
      *
      * Outcome priority at receiver gw (i.e., if outcome matches, subsequent checks are skipped):
      * - UNDER_SENSITIVITY: gw was set to listen to the right freq and polarity, but the incoming Tx
@@ -221,15 +169,6 @@ class CustomTracker
      * pkt to collisions.
      * - RECEIVED
      *
-     * \return The array of counters for each possible outcome.
-     */
-    OutcomeCounter CountPacketOutcomes() const;
-
-    /**
-     * Collect per-device packet reception outcomes over a time frame.
-     *
-     * @see CountPacketOutcomes
-     *
      * @param startTime Beginning of the time window
      * @param stopTime End of the time window
      * @return Map by NodeId of device OutcomeCounters
@@ -237,20 +176,11 @@ class CustomTracker
     DevOutCount_t CountDevicePacketOutcomes(Time startTime, Time stopTime) const;
 
     /**
-     * Collect counters for computing the packet duplication index: total number packet receptions
-     * divided by the number of unique packets sent (Each packet will contribute by the amount of
-     * its RECEIVED outcomes. \see PrintTotalPacketOutcomes.) Packets sent less than 2 seconds from
-     * the current simulation time are not considered because they may have an incomplete set of
-     * outcomes.
-     *
-     * \return A struct with the necessary counters to compute the metric.
-     */
-    PacketDuplication GetDuplicationStats() const;
-
-    /**
      * Collect per-device packet duplication index counters over a time frame.
      *
-     * @see GetDuplicationStats
+     * Collect counters for computing the packet duplication index: total number packet receptions
+     * divided by the number of unique packets sent (Each packet will contribute by the amount of
+     * its RECEIVED outcomes. \see CountDevicePacketOutcomes.)
      *
      * @param startTime TBeginning of the time window
      * @param stopTime End of the time window
@@ -267,14 +197,6 @@ class CustomTracker
      * @return Map by NodeId of device TrafficStats
      */
     DevTrafStats_t CountDeviceTrafficStats(Time startTime, Time stopTime) const;
-
-    /**
-     *  Compute total energy [J] consumed by end devices up to now.
-     *
-     * \param c Container for the end device nodes to be considered.
-     * \return Total energy consumption in Joules
-     */
-    static double GetTotalDeviceEnergyConsumption(const NodeContainer& c);
 
     ///////////////////////////
     // PHY layer trace sinks //
@@ -347,8 +269,6 @@ class CustomTracker
 
     std::unordered_map<Ptr<const Packet>, PhyPktStatus>
         m_phyData; //!< Packet map of PHY layer metrics
-
-    TracedMetrics m_metrics; //!< Counters for metrics traced over time
 
     Time m_oldPacketThreshold; //!< Threshold for old packet deletion flagging and periodicity
 

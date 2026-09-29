@@ -66,7 +66,7 @@ main(int argc, char* argv[])
     /* Logging options */
     {
         //!> Requirement: build ns3 with debug option
-        LogComponentEnable("CustomTracker", LOG_LEVEL_ALL);
+        // LogComponentEnable("CustomTracker", LOG_LEVEL_ALL);
         LogComponentEnableAll(LOG_PREFIX_FUNC);
         LogComponentEnableAll(LOG_PREFIX_NODE);
         LogComponentEnableAll(LOG_PREFIX_TIME);
@@ -257,17 +257,6 @@ main(int argc, char* argv[])
     Simulator::Run();
     std::cout << "--------------------------------------------------------------------------------"
               << std::endl;
-
-    for (auto it = endDeviceNodes.Begin(); it != endDeviceNodes.End(); it++)
-    {
-        auto s = (*it)->GetObject<energy::EnergySourceContainer>()->Get(0);
-        std::cout << "[" << (*it)->GetId() << "] Battery level: " << s->GetEnergyFraction() * 100
-                  << "%" << std::endl;
-    }
-
-    tracker.PrintTotalPacketOutcomes("");
-    tracker.PrintTotalDuplicationStatistics("");
-    CustomTracker::PrintTotalDeviceEnergyConsumption("", endDeviceNodes);
 
     Simulator::Destroy();
 
