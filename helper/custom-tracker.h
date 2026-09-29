@@ -89,6 +89,19 @@ class CustomTracker
     /**
      * \ingroup lorawan
      *
+     * Stores total counters for traffic statistics.
+     */
+    struct TrafficStats
+    {
+        uint64_t totalTxBytes = 0; //!< Total bytes transmitted
+        Time totalToA = Time(0);   //!< Total time spent transmitting
+
+        TrafficStats& operator+=(const TrafficStats& ts);
+    };
+
+    /**
+     * \ingroup lorawan
+     *
      * Stores total counters for all metrics traced over time.
      */
     struct TracedMetrics
@@ -113,6 +126,10 @@ class CustomTracker
     ////////////////////////
     // Printing functions //
     ////////////////////////
+
+    void EnablePeriodicPrintingOfDeviceMetrics(NodeContainer endDevices,
+                                               const std::string& filename,
+                                               Time interval);
 
     /**
      * Print network's total packet reception outcomes to a file.
@@ -168,6 +185,10 @@ class CustomTracker
     void EnableOldDataCleanup(Time oldPacketThreshold);
 
   private:
+    using DevOutCount_t = std::unordered_map<uint32_t, OutcomeCounter>;
+    using DevDupStats_t = std::unordered_map<uint32_t, PacketDuplication>;
+    using DevTrafStats_t = std::unordered_map<uint32_t, TrafficStats>;
+
     ///////////////////////////////
     // Packet counting functions //
     ///////////////////////////////
@@ -205,6 +226,17 @@ class CustomTracker
     OutcomeCounter CountPacketOutcomes() const;
 
     /**
+     * Collect per-device packet reception outcomes over a time frame.
+     *
+     * @see CountPacketOutcomes
+     *
+     * @param startTime Beginning of the time window
+     * @param stopTime End of the time window
+     * @return Map by NodeId of device OutcomeCounters
+     */
+    DevOutCount_t CountDevicePacketOutcomes(Time startTime, Time stopTime) const;
+
+    /**
      * Collect counters for computing the packet duplication index: total number packet receptions
      * divided by the number of unique packets sent (Each packet will contribute by the amount of
      * its RECEIVED outcomes. \see PrintTotalPacketOutcomes.) Packets sent less than 2 seconds from
@@ -214,6 +246,27 @@ class CustomTracker
      * \return A struct with the necessary counters to compute the metric.
      */
     PacketDuplication GetDuplicationStats() const;
+
+    /**
+     * Collect per-device packet duplication index counters over a time frame.
+     *
+     * @see GetDuplicationStats
+     *
+     * @param startTime TBeginning of the time window
+     * @param stopTime End of the time window
+     * @return Map by NodeId of device PacketDuplication
+     */
+    DevDupStats_t CountDeviceDuplicationStats(Time startTime, Time stopTime) const;
+
+    /**
+     * Collect per-device traffic stats counters over a time frame,
+     * namely total transmitted bytes and total time-on-air.
+     *
+     * @param startTime TBeginning of the time window
+     * @param stopTime End of the time window
+     * @return Map by NodeId of device TrafficStats
+     */
+    DevTrafStats_t CountDeviceTrafficStats(Time startTime, Time stopTime) const;
 
     /**
      *  Compute total energy [J] consumed by end devices up to now.

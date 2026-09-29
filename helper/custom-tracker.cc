@@ -8,12 +8,14 @@
 
 #include "custom-tracker.h"
 
+#include "ns3/class-a-end-device-lorawan-mac.h"
 #include "ns3/energy-source-container.h"
 #include "ns3/lora-net-device.h"
 #include "ns3/simple-end-device-lora-phy.h"
 #include "ns3/simple-gateway-lora-phy.h"
 #include "ns3/simulator.h"
 
+#include <bitset>
 #include <fstream>
 #include <iomanip>
 
@@ -57,6 +59,14 @@ double
 CustomTracker::PacketDuplication::avg() const
 {
     return (double)totalRecv / (double)uniqueRecv;
+}
+
+CustomTracker::TrafficStats&
+CustomTracker::TrafficStats::operator+=(const TrafficStats& ts)
+{
+    totalTxBytes += ts.totalTxBytes;
+    totalToA += ts.totalToA;
+    return *this;
 }
 
 CustomTracker::CustomTracker()
@@ -121,6 +131,82 @@ CustomTracker::ConnectUplinkPhyTraces(NetDeviceContainer c)
 ////////////////////////
 // Printing Functions //
 ////////////////////////
+
+void
+CustomTracker::EnablePeriodicPrintingOfDeviceMetrics(NodeContainer endDevices,
+                                                     const std::string& filename,
+                                                     Time interval)
+{
+    auto now = Now();
+    std::ofstream of;
+    if (now.IsZero())
+    {
+        // Delete contents of the file as it is opened
+        of.open(filename, std::ofstream::out | std::ofstream::trunc);
+        // Initialize header of CSV data
+        of << "timestamp,node_id,pos_x,pos_y,pos_z,battery_capacity_j,battery_level,"
+           << "sf,tp_dbm,ch_mask,agg_duty_cycle,total_bytes_tx,offered_traffic,avg_rx_duplication,"
+           << "sent,received,interfered,lost_because_tx,no_free_receivers,under_sensitivity"
+           << std::endl;
+    }
+    else
+    {
+        // Only append to the file
+        of.open(filename, std::ofstream::out | std::ofstream::app);
+    }
+
+    /// compute gauge-type metrics
+    auto end = now - Seconds(3); // allow gw reception process to conclude
+    auto traffic_stats = CountDeviceTrafficStats(end - interval, end);
+    auto rx_duplication = CountDeviceDuplicationStats(end - interval, end);
+    auto rx_outcomes = CountDevicePacketOutcomes(end - interval, end);
+
+    for (auto it = endDevices.Begin(); it != endDevices.End(); ++it)
+    {
+        auto node = *it;
+        of << now.GetSeconds() << "," << node->GetId() << ",";
+
+        auto position = node->GetObject<MobilityModel>()->GetPosition();
+        of << position.x << "," << position.y << "," << position.z << ",";
+
+        if (auto esc = node->GetObject<energy::EnergySourceContainer>(); esc)
+        {
+            auto battery = esc->Get(0);
+            of << battery->GetInitialEnergy() << "," << battery->GetEnergyFraction() << ",";
+        }
+
+        auto netdev = DynamicCast<LoraNetDevice>(node->GetDevice(0));
+        auto mac = DynamicCast<ClassAEndDeviceLorawanMac>(netdev->GetMac());
+        auto sf = mac->GetSfFromDataRate(mac->GetDataRate());
+        auto tp = mac->GetTransmissionPowerDbm();
+        uint16_t ch_mask = 0;
+        const auto& channels = mac->GetLogicalLoraChannelHelper()->GetRawChannelArray();
+        for (size_t i = 0; i < 16; ++i)
+        {
+            if (const auto& c = channels.at(i); c)
+            {
+                ch_mask |= c->IsEnabledForUplink() << i;
+            }
+        }
+        auto agg_duty_cycle = mac->GetAggregatedDutyCycle();
+        of << (unsigned)sf << "," << (unsigned)tp << "," << std::bitset<16>(ch_mask) << ","
+           << agg_duty_cycle << ",";
+
+        auto id = node->GetId();
+        of << traffic_stats[id].totalTxBytes << ","
+           << (traffic_stats[id].totalToA / interval).GetDouble() << "," << rx_duplication[id].avg()
+           << "," << rx_outcomes[id].to_csv_line();
+    }
+    of.close();
+
+    // Schedule periodic printing
+    Simulator::Schedule(interval,
+                        &CustomTracker::EnablePeriodicPrintingOfDeviceMetrics,
+                        this,
+                        endDevices,
+                        filename,
+                        interval);
+}
 
 void
 CustomTracker::PrintTotalPacketOutcomes(std::string&& filename)
@@ -251,6 +337,45 @@ CustomTracker::CountPacketOutcomes() const
     return oc;
 }
 
+CustomTracker::DevOutCount_t
+CustomTracker::CountDevicePacketOutcomes(Time startTime, Time stopTime) const
+{
+    DevOutCount_t doc;
+    for (const auto& [_, data] : m_phyData)
+    {
+        if (data.sendTime < startTime || data.sendTime > stopTime)
+        {
+            continue;
+        }
+        auto& oc = doc[data.senderId];
+        oc.sent++;
+        PhyPktOutcome best = UNDER_SENSITIVITY;
+        for (const auto& [_, o] : data.outcomes)
+        {
+            best = (o < best) ? o : best;
+        }
+        switch (best)
+        {
+        case RECEIVED:
+            oc.received++;
+            break;
+        case INTERFERED:
+            oc.interfered++;
+            break;
+        case LOST_BECAUSE_TX:
+            oc.lostBecauseTx++;
+            break;
+        case NO_FREE_RECEIVERS:
+            oc.noFreeReceiver++;
+            break;
+        case UNDER_SENSITIVITY:
+            oc.underSensitivity++;
+            break;
+        }
+    }
+    return doc;
+}
+
 CustomTracker::PacketDuplication
 CustomTracker::GetDuplicationStats() const
 {
@@ -277,6 +402,51 @@ CustomTracker::GetDuplicationStats() const
         }
     }
     return pd;
+}
+
+CustomTracker::DevDupStats_t
+CustomTracker::CountDeviceDuplicationStats(Time startTime, Time stopTime) const
+{
+    DevDupStats_t dds;
+    for (const auto& [_, data] : m_phyData)
+    {
+        if (data.sendTime < startTime || data.sendTime > stopTime)
+        {
+            continue;
+        }
+        bool rec = false;
+        for (const auto& [_, o] : data.outcomes)
+        {
+            if (o == RECEIVED)
+            {
+                auto& pd = dds[data.senderId];
+                if (!rec)
+                {
+                    pd.uniqueRecv++;
+                    rec = true;
+                }
+                pd.totalRecv++;
+            }
+        }
+    }
+    return dds;
+}
+
+CustomTracker::DevTrafStats_t
+CustomTracker::CountDeviceTrafficStats(Time startTime, Time stopTime) const
+{
+    DevTrafStats_t dts;
+    for (const auto& [packet, data] : m_phyData)
+    {
+        if (data.sendTime < startTime || data.sendTime > stopTime)
+        {
+            continue;
+        }
+        auto& ts = dts[data.senderId];
+        ts.totalTxBytes += packet->GetSize();
+        ts.totalToA += data.timeOnAir;
+    }
+    return dts;
 }
 
 double

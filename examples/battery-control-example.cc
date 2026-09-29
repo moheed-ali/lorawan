@@ -223,7 +223,7 @@ main(int argc, char* argv[])
                               DoubleValue(11.88)); // Energy in J of 1 mAH battery
         basicSourceHelper.Set("BasicEnergySupplyVoltageV", DoubleValue(3.3));
         basicSourceHelper.Set("PeriodicEnergyUpdateInterval",
-                              TimeValue(Hours(5))); // Only update on demand
+                              TimeValue(Years(1))); // Only update on demand
         auto sources = basicSourceHelper.Install(endDeviceNodes);
 
         // Configure and install energy consumption model on devices
@@ -247,7 +247,8 @@ main(int argc, char* argv[])
     tracker.ConnectUplinkPhyTraces(
         NetDeviceContainer(endDeviceLoraNetDevices, gatewayLoraNetDevices));
     tracker.EnableSimulationTimePrinting(Hours((double)simHours / 10));
-    tracker.EnablePeriodicDataCleanup(Minutes(30));
+    tracker.EnableOldDataCleanup(Minutes(30));
+    tracker.EnablePeriodicPrintingOfDeviceMetrics(endDeviceNodes, "test.csv", Minutes(30));
 
     PrintConfigSetup(endDevNum, gatewayNodes.GetN(), std::pow(areaSideMeters / 1000, 2));
 
