@@ -70,12 +70,16 @@ CustomTracker::TrafficStats::operator+=(const TrafficStats& ts)
 }
 
 CustomTracker::CustomTracker()
-    : m_lastTimePrint(std::time(nullptr))
 {
 }
 
 CustomTracker::~CustomTracker()
 {
+}
+
+CustomTracker::CustomTracker(NetDeviceContainer c)
+{
+    ConnectUplinkPhyTraces(c);
 }
 
 void
@@ -206,17 +210,6 @@ CustomTracker::EnablePeriodicPrintingOfDeviceMetrics(NodeContainer endDevices,
                         endDevices,
                         filename,
                         interval);
-}
-
-void
-CustomTracker::EnableSimulationTimePrinting(Time interval)
-{
-    time_t oldTime = m_lastTimePrint;
-    m_lastTimePrint = std::time(nullptr);
-    std::cout << "Simulated time: " << Now().GetHours() << " hours (" << m_lastTimePrint - oldTime
-              << "s real time from last call)\n"
-              << std::endl;
-    Simulator::Schedule(interval, &CustomTracker::EnableSimulationTimePrinting, this, interval);
 }
 
 void

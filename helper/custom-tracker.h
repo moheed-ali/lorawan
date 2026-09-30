@@ -104,6 +104,13 @@ class CustomTracker
     ~CustomTracker(); //!< Destructor
 
     /**
+     * Initializer constructor.
+     *
+     * @param c Container of LoraNetDevice objects to track.
+     */
+    CustomTracker(NetDeviceContainer c);
+
+    /**
      * Connect PHY layer trace sources for uplink packet reception.
      *
      * \param c Container of LoraNetDevice objects to connect.
@@ -118,12 +125,9 @@ class CustomTracker
                                                const std::string& filename,
                                                Time interval);
 
-    /**
-     * Periodically prints the simulation time to the standard output.
-     *
-     * \param interval The time period of the interval.
-     */
-    void EnableSimulationTimePrinting(Time interval);
+    ////////////////
+    // Management //
+    ////////////////
 
     /**
      * Manage memory usage by discarding old packets crossing a certain age threshold.
@@ -273,7 +277,6 @@ class CustomTracker
     Time m_oldPacketThreshold; //!< Threshold for old packet deletion flagging and periodicity
 
     Time m_lastPacketCleanup; //!< Store Time of last call to CleanupOldPackets
-    time_t m_lastTimePrint;   //!< Store timestamp of last simulation time print to stdout
 };
 
 } // namespace lorawan

@@ -16,6 +16,8 @@
 using namespace ns3;
 using namespace lorawan;
 
+NS_LOG_COMPONENT_DEFINE("BatteryControlExample");
+
 /**
  * Print initial configuration.
  *
@@ -29,13 +31,36 @@ void
 PrintConfigSetup(uint32_t nDevs, uint32_t nGws, double areaKm2)
 
 {
+    auto startmsg = "All configurations terminated. Starting simulation...";
+
     std::stringstream ss;
     ss << "Area: " << areaKm2 << " km^2, Density: " << nDevs / areaKm2 << " devs/km^2, "
-       << nGws / areaKm2 << " gws/km^2\n";
-    ss << "\nAll configurations terminated. Starting simulation...\n\n"
-       << "--------------------------------------------------------------------------------"
-       << std::endl;
-    std::cout << ss.str();
+       << nGws / areaKm2 << " gws/km^2";
+    auto stats = ss.str();
+
+    std::string sep(std::max(sizeof(startmsg), stats.size()), '-');
+
+    NS_LOG_INFO(sep);
+    NS_LOG_INFO(stats);
+    NS_LOG_INFO(std::endl << startmsg);
+    NS_LOG_INFO(sep);
+}
+
+time_t m_lastTimePrint = std::time(nullptr); //!< Timestamp of last simulation time print
+
+/**
+ * Periodically prints the simulation time to the standard output.
+ *
+ * \param interval The time period of the interval.
+ */
+void
+EnableSimulationTimePrinting(Time interval)
+{
+    time_t oldTime = m_lastTimePrint;
+    m_lastTimePrint = std::time(nullptr);
+    NS_LOG_INFO("Simulated time: " << Now().GetHours() << " hours (" << m_lastTimePrint - oldTime
+                                   << "s real time from last call)");
+    Simulator::Schedule(interval, &EnableSimulationTimePrinting, interval);
 }
 
 int
@@ -66,10 +91,10 @@ main(int argc, char* argv[])
     /* Logging options */
     {
         //!> Requirement: build ns3 with debug option
-        // LogComponentEnable("CustomTracker", LOG_LEVEL_ALL);
-        LogComponentEnableAll(LOG_PREFIX_FUNC);
-        LogComponentEnableAll(LOG_PREFIX_NODE);
-        LogComponentEnableAll(LOG_PREFIX_TIME);
+        LogComponentEnableAll(LOG_PREFIX_ALL);
+        LogComponentEnable("BatteryControlExample", LOG_LEVEL_INFO);
+        LogComponentDisable("BatteryControlExample", LOG_PREFIX_ALL);
+        // LogComponentDisable("CustomTracker", LOG_PREFIX_ALL);
     }
 
     /******************
@@ -243,20 +268,16 @@ main(int argc, char* argv[])
         loss->SetNext(shadowing);
     }
 
-    CustomTracker tracker;
-    tracker.ConnectUplinkPhyTraces(
-        NetDeviceContainer(endDeviceLoraNetDevices, gatewayLoraNetDevices));
-    tracker.EnableSimulationTimePrinting(Hours((double)simHours / 10));
-    tracker.EnableOldDataCleanup(Minutes(30));
+    CustomTracker tracker(NetDeviceContainer(endDeviceLoraNetDevices, gatewayLoraNetDevices));
     tracker.EnablePeriodicPrintingOfDeviceMetrics(endDeviceNodes, "test.csv", Minutes(30));
+    tracker.EnableOldDataCleanup(Minutes(30));
 
     PrintConfigSetup(endDevNum, gatewayNodes.GetN(), std::pow(areaSideMeters / 1000, 2));
+    EnableSimulationTimePrinting(Hours((double)simHours / 10));
 
     // Start simulation
     Simulator::Stop(Hours(simHours) + Seconds(10));
     Simulator::Run();
-    std::cout << "--------------------------------------------------------------------------------"
-              << std::endl;
 
     Simulator::Destroy();
 
