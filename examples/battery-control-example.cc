@@ -70,10 +70,11 @@ main(int argc, char* argv[])
      *  Simulation parameters  *
      ***************************/
 
-    uint32_t simHours = 25;
+    uint32_t simHours = 24 * 7;
     double areaSideMeters = 9200;
-    uint32_t endDevNum = 2;
+    uint32_t endDevNum = 1;
     uint32_t gwNum = 1;
+    uint32_t traceSecs = 60 * 60;
 
     /* Expose parameters to command line */
     {
@@ -82,11 +83,11 @@ main(int argc, char* argv[])
         cmd.AddValue("sideLength", "Side length (meters) of the placement square", areaSideMeters);
         cmd.AddValue("devNum", "Number of devices to simulate", endDevNum);
         cmd.AddValue("gwNum", "Number of gateways to simulate", gwNum);
+        cmd.AddValue("trace", "Trace interval in seconds (0 = disable)", traceSecs);
         cmd.Parse(argc, argv);
         NS_ASSERT((simHours > 0) && (endDevNum > 0));
         NS_ASSERT((gwNum > 0) && (areaSideMeters > 0));
     }
-    Time simStopTime = Hours(simHours);
 
     /* Logging options */
     {
@@ -245,7 +246,7 @@ main(int argc, char* argv[])
         // Configure and install energy source model on devices
         BasicEnergySourceHelper basicSourceHelper;
         basicSourceHelper.Set("BasicEnergySourceInitialEnergyJ",
-                              DoubleValue(11.88)); // Energy in J of 1 mAH battery
+                              DoubleValue(118800)); // Energy in J of 1 mAH battery
         basicSourceHelper.Set("BasicEnergySupplyVoltageV", DoubleValue(3.3));
         basicSourceHelper.Set("PeriodicEnergyUpdateInterval",
                               TimeValue(Years(1))); // Only update on demand
@@ -268,15 +269,23 @@ main(int argc, char* argv[])
         loss->SetNext(shadowing);
     }
 
-    CustomTracker tracker(NetDeviceContainer(endDeviceLoraNetDevices, gatewayLoraNetDevices));
-    tracker.EnablePeriodicPrintingOfDeviceMetrics(endDeviceNodes, "test.csv", Minutes(30));
-    tracker.EnableOldDataCleanup(Minutes(30));
+    CustomTracker tracker;
+    if (auto traceInterval = Seconds(traceSecs); traceInterval > Time(0))
+    {
+        auto traceFilename = "lorawan-trace.csv";
+        tracker.ConnectUplinkPhyTraces(
+            NetDeviceContainer(endDeviceLoraNetDevices, gatewayLoraNetDevices));
+        tracker.EnablePeriodicPrintingOfDeviceMetrics(endDeviceNodes, traceFilename, Hours(1));
+        tracker.EnableOldDataCleanup(Hours(1));
+    }
+
+    auto totalSimTime = Hours(simHours);
+    Simulator::Stop(totalSimTime + Seconds(10));
 
     PrintConfigSetup(endDevNum, gatewayNodes.GetN(), std::pow(areaSideMeters / 1000, 2));
-    EnableSimulationTimePrinting(Hours((double)simHours / 10));
+    EnableSimulationTimePrinting(totalSimTime / 10);
 
     // Start simulation
-    Simulator::Stop(Hours(simHours) + Seconds(10));
     Simulator::Run();
 
     Simulator::Destroy();
