@@ -31,6 +31,7 @@ CustomTracker::OutcomeCounter::operator+=(const OutcomeCounter& oc)
 {
     sent += oc.sent;
     received += oc.received;
+    malformed += oc.malformed;
     interfered += oc.interfered;
     lostBecauseTx = oc.lostBecauseTx;
     noFreeReceiver += oc.noFreeReceiver;
@@ -42,8 +43,8 @@ std::string
 CustomTracker::OutcomeCounter::to_csv_line() const
 {
     std::stringstream ss;
-    ss << sent << "," << received << "," << interfered << "," << lostBecauseTx << ","
-       << noFreeReceiver << "," << underSensitivity << "\n";
+    ss << sent << "," << received << "," << malformed << "," << interfered << "," << lostBecauseTx
+       << "," << noFreeReceiver << "," << underSensitivity << "\n";
     return ss.str();
 }
 
@@ -110,6 +111,8 @@ CustomTracker::ConnectUplinkPhyTraces(NetDeviceContainer c)
             phy->TraceConnectWithoutContext(
                 "ReceivedPacket",
                 MakeCallback(&CustomTracker::PacketReceptionCallback, this));
+            phy->TraceConnectWithoutContext("LostPacketBecauseMalformed",
+                                            MakeCallback(&CustomTracker::MalformedCallback, this));
             phy->TraceConnectWithoutContext(
                 "LostPacketBecauseInterference",
                 MakeCallback(&CustomTracker::InterferenceCallback, this));
@@ -150,7 +153,8 @@ CustomTracker::EnablePeriodicPrintingOfDeviceMetrics(NodeContainer endDevices,
         // Initialize header of CSV data
         of << "timestamp,node_id,pos_x,pos_y,pos_z,battery_capacity_j,battery_level,"
            << "sf,tp_dbm,ch_mask,agg_duty_cycle,total_bytes_tx,offered_traffic,avg_rx_duplication,"
-           << "sent,received,interfered,lost_because_tx,no_free_receivers,under_sensitivity"
+           << "sent,received,malformed,interfered,lost_because_tx,no_free_receivers,under_"
+              "sensitivity"
            << std::endl;
     }
     else
@@ -244,6 +248,9 @@ CustomTracker::CountDevicePacketOutcomes(Time startTime, Time stopTime) const
         case RECEIVED:
             oc.received++;
             break;
+        case MALFORMED:
+            oc.malformed++;
+            break;
         case INTERFERED:
             oc.interfered++;
             break;
@@ -331,6 +338,13 @@ CustomTracker::PacketReceptionCallback(Ptr<const Packet> p, uint32_t id)
 {
     NS_LOG_DEBUG("PHY packet " << p << " was successfully received at gateway " << id);
     m_phyData.at(p).outcomes.emplace(id, RECEIVED);
+}
+
+void
+CustomTracker::MalformedCallback(Ptr<const Packet> p, uint32_t id)
+{
+    NS_LOG_DEBUG("PHY packet " << p << " was received malformed at gateway " << id);
+    m_phyData.at(p).outcomes.emplace(id, MALFORMED);
 }
 
 void

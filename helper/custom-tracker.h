@@ -32,6 +32,7 @@ class CustomTracker
     enum PhyPktOutcome
     {
         RECEIVED = 1,
+        MALFORMED,
         INTERFERED,
         LOST_BECAUSE_TX,
         NO_FREE_RECEIVERS,
@@ -63,6 +64,7 @@ class CustomTracker
     {
         uint32_t sent = 0;             //!< Total packets sent
         uint32_t received = 0;         //!< Total packets received
+        uint32_t malformed = 0;        //!< Total packets dropped because malformed
         uint32_t interfered = 0;       //!< Total packets lost to interference
         uint32_t lostBecauseTx = 0;    //!< Total packets lost to downlink transmission
         uint32_t noFreeReceiver = 0;   //!< Total packets lost to lack of free receivers
@@ -161,6 +163,8 @@ class CustomTracker
      * was itself in tx mode,
      * - INTERFERED: gw was able to lock onto the incoming Tx, but collisions caused pkt to be lost
      * due to corrupted reception,
+     * - MALFORMED: gw was able to lock onto the incoming Tx, but the pkt was dropped because it was
+     * malformed (i.e., partial reception),
      * - RECEIVED
      *
      * Multi-gw packet-loss-cause aggregation criteria/priority:
@@ -171,6 +175,8 @@ class CustomTracker
      * such gws were transmitting.
      * - INTERFERED: there was at least 1 gw that locked onto the incoming Tx. All such gws lost the
      * pkt to collisions.
+     * - MALFORMED: there was at least 1 gw that demodulated the packet. All such gws dropped the
+     * pkt because it was malformed.
      * - RECEIVED
      *
      * @param startTime Beginning of the time window
@@ -233,6 +239,13 @@ class CustomTracker
      * \param id Id of the gateway receiving the packet.
      */
     void PacketReceptionCallback(Ptr<const Packet> p, uint32_t id);
+    /**
+     * Trace a gateway packet drop caused by malformed Rx.
+     *
+     * \param p The packet being dropped.
+     * \param id Id of the gateway dropping the packet.
+     */
+    void MalformedCallback(Ptr<const Packet> p, uint32_t id);
     /**
      * Trace a gateway packet loss caused by interference.
      *
