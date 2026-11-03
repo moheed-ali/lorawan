@@ -283,9 +283,6 @@ LorawanMacHelper::ConfigureForEuRegion(Ptr<GatewayLorawanMac> gwMac) const
         frequencies.push_back(868300000);
         frequencies.push_back(868500000);
 
-        frequencies.push_back(867100000);
-        frequencies.push_back(867300000);
-
         for (auto& f : frequencies)
         {
             gwPhy->AddFrequency(f);
@@ -327,13 +324,6 @@ LorawanMacHelper::ApplyCommonEuConfigurations(Ptr<LorawanMac> lorawanMac) const
     channelHelper->SetChannel(0, lc1);
     channelHelper->SetChannel(1, lc2);
     channelHelper->SetChannel(2, lc3);
-
-    Ptr<LogicalLoraChannel> lc4 = Create<LogicalLoraChannel>(867100000, 0, 5);
-    Ptr<LogicalLoraChannel> lc5 = Create<LogicalLoraChannel>(867300000, 0, 5);
-    lc4->DisableForUplink();
-    lc5->DisableForUplink();
-    channelHelper->SetChannel(3, lc4);
-    channelHelper->SetChannel(4, lc5);
 
     lorawanMac->SetLogicalLoraChannelHelper(channelHelper);
 

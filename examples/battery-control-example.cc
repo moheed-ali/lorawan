@@ -197,11 +197,32 @@ main(int argc, char* argv[])
         phyHelper.SetDeviceType(LoraPhyHelper::DeviceType::ED);
         macHelper.SetDeviceType(LorawanMacHelper::DeviceType::ED_A);
         endDeviceLoraNetDevices = helper.Install(phyHelper, macHelper, endDeviceNodes);
+        // Install two additional disabled channels
+        for (auto it = endDeviceLoraNetDevices.Begin(); it != endDeviceLoraNetDevices.End(); it++)
+        {
+            const auto dev = DynamicCast<LoraNetDevice>(*it);
+            const auto mac = DynamicCast<EndDeviceLorawanMac>(dev->GetMac());
+            auto channelHelper = mac->GetLogicalLoraChannelHelper();
+            auto lc4 = Create<LogicalLoraChannel>(867100000, 0, 5);
+            auto lc5 = Create<LogicalLoraChannel>(867300000, 0, 5);
+            lc4->DisableForUplink();
+            lc5->DisableForUplink();
+            channelHelper->SetChannel(3, lc4);
+            channelHelper->SetChannel(4, lc5);
+        }
 
         // Create the LoraNetDevices of the gateways
         phyHelper.SetDeviceType(LoraPhyHelper::DeviceType::GW);
         macHelper.SetDeviceType(LorawanMacHelper::DeviceType::GW);
         gatewayLoraNetDevices = helper.Install(phyHelper, macHelper, gatewayNodes);
+        // Set gateways to listen for two additional channels
+        for (auto it = gatewayLoraNetDevices.Begin(); it != gatewayLoraNetDevices.End(); it++)
+        {
+            const auto dev = DynamicCast<LoraNetDevice>(*it);
+            const auto phy = DynamicCast<GatewayLoraPhy>(dev->GetPhy());
+            phy->AddFrequency(867'100'000);
+            phy->AddFrequency(867'300'000);
+        }
 
         /* PointToPoint links between gateways and server */
         PointToPointHelper p2p;
