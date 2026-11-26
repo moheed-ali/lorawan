@@ -96,6 +96,7 @@ main(int argc, char* argv[])
         LogComponentEnable("BatteryControlExample", LOG_LEVEL_INFO);
         LogComponentDisable("BatteryControlExample", LOG_PREFIX_ALL);
         // LogComponentDisable("CustomTracker", LOG_PREFIX_ALL);
+        // LogComponentEnable("LoraRadioEnergyModel", LOG_LEVEL_ALL);
     }
 
     /******************
@@ -119,6 +120,8 @@ main(int argc, char* argv[])
         loss->SetReference(1, l0);
         auto rand = "ns3::NormalRandomVariable[Variance=" + std::to_string(pow(s, 2)) + "]";
         shadowing->SetAttribute("Variable", StringValue(rand));
+
+        // fading / fast-fading rayleigh
 
         channel = CreateObject<LoraChannel>(loss, delay);
     }
@@ -267,7 +270,7 @@ main(int argc, char* argv[])
         // Configure and install energy source model on devices
         BasicEnergySourceHelper basicSourceHelper;
         basicSourceHelper.Set("BasicEnergySourceInitialEnergyJ",
-                              DoubleValue(118800)); // Energy in J of 1 mAH battery
+                              DoubleValue(118800)); // Energy in J of 10000 mAH battery
         basicSourceHelper.Set("BasicEnergySupplyVoltageV", DoubleValue(3.3));
         basicSourceHelper.Set("PeriodicEnergyUpdateInterval",
                               TimeValue(Years(1))); // Only update on demand
