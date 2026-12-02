@@ -97,11 +97,11 @@ main(int argc, char* argv[])
      *  Simulation parameters  *
      ***************************/
 
-    uint32_t simHours = 24 * 7;
+    uint32_t simHours = 24 * 30;
     double areaSideMeters = 9200;
-    uint32_t endDevNum = 1;
+    uint32_t endDevNum = 2;
     uint32_t gwNum = 1;
-    uint32_t traceSecs = 60 * 60;
+    uint32_t traceSecs = (simHours * 60 * 60) / 15;
 
     /* Expose parameters to command line */
     {
@@ -124,6 +124,11 @@ main(int argc, char* argv[])
         LogComponentDisable("BatteryControlExample", LOG_PREFIX_ALL);
         // LogComponentDisable("CustomTracker", LOG_PREFIX_ALL);
         // LogComponentEnable("LoraRadioEnergyModel", LOG_LEVEL_ALL);
+    }
+
+    /* Global options */
+    {
+        Config::SetDefault("ns3::EndDeviceLorawanMac::ADR", BooleanValue(false));
     }
 
     /**************
@@ -306,7 +311,7 @@ main(int argc, char* argv[])
         // Configure and install energy source model on devices
         BasicEnergySourceHelper basicSourceHelper;
         basicSourceHelper.Set("BasicEnergySourceInitialEnergyJ",
-                              DoubleValue(118800)); // Energy in J of 10000 mAH battery
+                              DoubleValue(118.8)); // Energy in J of 10 mAH battery
         basicSourceHelper.Set("BasicEnergySupplyVoltageV", DoubleValue(3.3));
         basicSourceHelper.Set("PeriodicEnergyUpdateInterval",
                               TimeValue(Time::Max())); // Only update on demand
@@ -328,8 +333,8 @@ main(int argc, char* argv[])
         auto traceFilename = "lorawan-trace.csv";
         tracker.ConnectUplinkPhyTraces(
             NetDeviceContainer(endDeviceLoraNetDevices, gatewayLoraNetDevices));
-        tracker.EnablePeriodicPrintingOfDeviceMetrics(endDeviceNodes, traceFilename, Hours(1));
-        tracker.EnableOldDataCleanup(Hours(1));
+        tracker.EnablePeriodicPrintingOfDeviceMetrics(endDeviceNodes, traceFilename, traceInterval);
+        tracker.EnableOldDataCleanup(traceInterval);
     }
 
     auto totalSimTime = Hours(simHours);
