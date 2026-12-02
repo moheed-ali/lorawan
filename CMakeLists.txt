@@ -36,6 +36,7 @@ set(source_files
     model/lora-tx-current-model.cc
     model/lora-utils.cc
     model/adr-component.cc
+    model/battery-management-component.cc
     model/hex-grid-position-allocator.cc
     helper/lora-radio-energy-model-helper.cc
     helper/lora-helper.cc
@@ -87,6 +88,7 @@ set(header_files
     model/lora-tx-current-model.h
     model/lora-utils.h
     model/adr-component.h
+    model/battery-management-component.h
     model/hex-grid-position-allocator.h
     helper/lora-radio-energy-model-helper.h
     helper/lora-helper.h
