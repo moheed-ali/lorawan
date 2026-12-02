@@ -309,7 +309,7 @@ main(int argc, char* argv[])
                               DoubleValue(118800)); // Energy in J of 10000 mAH battery
         basicSourceHelper.Set("BasicEnergySupplyVoltageV", DoubleValue(3.3));
         basicSourceHelper.Set("PeriodicEnergyUpdateInterval",
-                              TimeValue(Years(1))); // Only update on demand
+                              TimeValue(Time::Max())); // Only update on demand
         auto sources = basicSourceHelper.Install(endDeviceNodes);
 
         // Configure and install energy consumption model on devices
