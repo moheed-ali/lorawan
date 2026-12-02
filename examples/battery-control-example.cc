@@ -300,7 +300,12 @@ main(int argc, char* argv[])
         NetworkServerHelper nsHelper;
         nsHelper.SetGatewaysP2P(gwRegistration);
         nsHelper.SetEndDevices(endDeviceNodes);
-        nsHelper.Install(networkServerNode);
+        auto nsAppContainer = nsHelper.Install(networkServerNode);
+        auto nsApp = DynamicCast<NetworkServer>(nsAppContainer.Get(0));
+
+        // Add battery management component
+        auto bmc = CreateObject<BatteryManagementComponent>();
+        nsApp->AddComponent(bmc);
     }
 
     /************************
