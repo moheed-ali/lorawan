@@ -919,10 +919,10 @@ EndDeviceLorawanMac::OnDevStatusReq()
         {
             battery = sc->Get(0)->GetEnergyFraction() * 253 + 1.5; // range 1-254
         }
-    }
-    else
-    {
-        battery = 0; // external power source
+        else
+        {
+            battery = 0; // external power source
+        }
     }
 
     // approximate to nearest integer
