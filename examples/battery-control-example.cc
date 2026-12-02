@@ -19,6 +19,33 @@ using namespace lorawan;
 NS_LOG_COMPONENT_DEFINE("BatteryControlExample");
 
 /**
+ * Create a matrix propagation loss model for the static shadowing associated to a log distance path
+ * loss model. This is only valid for static nodes!
+ *
+ * @param nodes nodes exposed on the radio interface
+ * @param shadowingStdDevDb std. dev. of the static gaussian shadowing
+ * @return static log distance shadowing model
+ */
+Ptr<MatrixPropagationLossModel>
+CreateStaticLogDistanceShadowing(NodeContainer nodes, double shadowingStdDevDb)
+{
+    auto shadowing = CreateObject<NormalRandomVariable>();
+    shadowing->SetAttribute("Mean", DoubleValue(0.0));
+    shadowing->SetAttribute("Variance", DoubleValue(pow(shadowingStdDevDb, 2)));
+    auto lossMatrix = CreateObject<MatrixPropagationLossModel>();
+    for (auto itA = nodes.Begin(); itA != nodes.End(); ++itA)
+    {
+        auto mobilityA = (*itA)->GetObject<MobilityModel>();
+        for (auto itB = nodes.Begin(); itB != nodes.End(); ++itB)
+        {
+            auto mobilityB = (*itB)->GetObject<MobilityModel>();
+            lossMatrix->SetLoss(mobilityA, mobilityB, shadowing->GetValue(), true);
+        }
+    }
+    return lossMatrix;
+}
+
+/**
  * Print initial configuration.
  *
  * \param nDevs Number of end devices.
@@ -99,33 +126,6 @@ main(int argc, char* argv[])
         // LogComponentEnable("LoraRadioEnergyModel", LOG_LEVEL_ALL);
     }
 
-    /******************
-     *  Radio Channel *
-     ******************/
-
-    Ptr<LoraChannel> channel;
-    auto loss = CreateObject<LogDistancePropagationLossModel>();
-    auto shadowing = CreateObject<RandomPropagationLossModel>();
-    {
-        // Delay obtained from distance and speed of light in vacuum (constant)
-        Ptr<PropagationDelayModel> delay = CreateObject<ConstantSpeedPropagationDelayModel>();
-
-        // Path loss taken from experimental results in
-        // https://doi.org/10.1109/VTC2021-Fall52928.2021.9625531
-        double e = 1.58;
-        double l0 = 85.01;
-        double s = 9.9;
-
-        loss->SetPathLossExponent(e);
-        loss->SetReference(1, l0);
-        auto rand = "ns3::NormalRandomVariable[Variance=" + std::to_string(pow(s, 2)) + "]";
-        shadowing->SetAttribute("Variable", StringValue(rand));
-
-        // fading / fast-fading rayleigh
-
-        channel = CreateObject<LoraChannel>(loss, delay);
-    }
-
     /**************
      *  Mobility  *
      **************/
@@ -162,6 +162,7 @@ main(int argc, char* argv[])
     /******************
      *  Create Nodes  *
      ******************/
+
     NodeContainer endDeviceNodes;
     NodeContainer gatewayNodes;
     Ptr<Node> networkServerNode;
@@ -173,6 +174,41 @@ main(int argc, char* argv[])
         mobilityGw.Install(gatewayNodes);
 
         networkServerNode = CreateObject<Node>();
+    }
+
+    /******************
+     *  Radio Channel *
+     ******************/
+
+    Ptr<LoraChannel> channel;
+    {
+        // Delay obtained from distance and speed of light in vacuum (constant)
+        auto delay = CreateObject<ConstantSpeedPropagationDelayModel>();
+
+        // Path loss taken from experimental results in
+        // https://doi.org/10.1109/VTC2021-Fall52928.2021.9625531
+        double e = 1.58;
+        double l0 = 85.01;
+        double s = 9.9;
+
+        // Large-scale path loss
+        auto loss = CreateObject<LogDistancePropagationLossModel>();
+        loss->SetPathLossExponent(e);
+        loss->SetReference(1, l0);
+
+        // Large-scale static shadowing
+        auto nodes = NodeContainer(endDeviceNodes, gatewayNodes);
+        auto shadowing = CreateStaticLogDistanceShadowing(nodes, s);
+        loss->SetNext(shadowing);
+
+        // Small-scale Rayleigh fast fading
+        auto rayleigh = CreateObject<NakagamiPropagationLossModel>();
+        rayleigh->SetAttribute("m0", DoubleValue(1.0));
+        rayleigh->SetAttribute("m1", DoubleValue(1.0));
+        rayleigh->SetAttribute("m2", DoubleValue(1.0));
+        shadowing->SetNext(rayleigh);
+
+        channel = CreateObject<LoraChannel>(loss, delay);
     }
 
     /************************
@@ -285,13 +321,6 @@ main(int argc, char* argv[])
     /*************************************************
      *  Parameter allocation, metrics and simulation *
      *************************************************/
-
-    {
-        // Setup Rx/Tx parameters
-
-        // Add path loss variance
-        loss->SetNext(shadowing);
-    }
 
     CustomTracker tracker;
     if (auto traceInterval = Seconds(traceSecs); traceInterval > Time(0))
