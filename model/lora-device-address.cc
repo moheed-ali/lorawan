@@ -11,6 +11,7 @@
 #include "ns3/log.h"
 
 #include <bitset>
+#include <iomanip>
 
 namespace ns3
 {
@@ -225,12 +226,7 @@ std::string
 LoraDeviceAddress::Print() const
 {
     NS_LOG_FUNCTION_NOARGS();
-
-    std::string result;
-    result += std::bitset<7>(m_nwkId.Get()).to_string();
-    result += "|";
-    result += std::bitset<25>(m_nwkAddr.Get()).to_string();
-    return result;
+    return (std::stringstream() << std::setfill('0') << std::setw(8) << std::hex << Get()).str();
 }
 
 bool

@@ -221,7 +221,7 @@ class LoraDeviceAddress
     void SetNwkAddr(uint32_t nwkAddr);
 
     /**
-     * Print the address bit-by-bit to a human-readable string.
+     * Print the address in hexadecimal to a human-readable string.
      *
      * @return The string containing the network address.
      */

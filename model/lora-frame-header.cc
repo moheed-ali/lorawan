@@ -241,7 +241,7 @@ LoraFrameHeader::Deserialize(Buffer::Iterator start)
 void
 LoraFrameHeader::Print(std::ostream& os) const
 {
-    os << "Address=" << m_address.Print();
+    os << "Address=" << m_address;
     os << ", ADR=" << m_adr;
     os << ", ADRAckReq=" << m_adrAckReq;
     os << ", ACK=" << m_ack;
