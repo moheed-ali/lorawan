@@ -248,9 +248,13 @@ LoraFrameHeader::Print(std::ostream& os) const
     os << ", FPending=" << m_fPending;
     os << ", FOptsLen=" << unsigned(m_fOptsLen);
     os << ", FCnt=" << unsigned(m_fCnt);
-    for (const auto& c : m_fOpts)
+    if (auto size = m_fOpts.size(); size)
     {
-        os << ", " << *c;
+        os << ", FOpts(";
+        for (const auto& c : m_fOpts)
+        {
+            os << *c << (--size ? ", " : ")");
+        }
     }
     os << ", FPort=" << unsigned(m_fPort);
 }
