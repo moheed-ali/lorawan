@@ -292,7 +292,7 @@ class EndDeviceStatus : public Object
      *
      * @return The last received packet.
      */
-    Ptr<const Packet> GetLastPacketReceivedFromDevice();
+    Ptr<const Packet> GetLastPacketReceivedFromDevice() const;
 
     /**
      * Return the information about the last packet that was received from the

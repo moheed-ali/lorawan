@@ -324,7 +324,7 @@ EndDeviceStatus::GetLastReceivedPacketInfo()
 }
 
 Ptr<const Packet>
-EndDeviceStatus::GetLastPacketReceivedFromDevice()
+EndDeviceStatus::GetLastPacketReceivedFromDevice() const
 {
     NS_LOG_FUNCTION_NOARGS();
     auto it = m_receivedPacketList.rbegin();
