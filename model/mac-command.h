@@ -109,6 +109,15 @@ class MacCommand : public SimpleRefCount<MacCommand>
 };
 
 /**
+ *  Overloaded operator to print the value of a MacCommand.
+ *
+ *  @param os The output stream
+ *  @param command Ptr to the MacCommand to print
+ *  @return The output stream with text value of the MacCommand
+ */
+std::ostream& operator<<(std::ostream& os, const MacCommand& command);
+
+/**
  * @ingroup lorawan
  *
  * Implementation of the LinkCheckReq LoRaWAN MAC command.

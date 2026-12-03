@@ -91,6 +91,13 @@ MacCommand::GetCIDFromMacCommand(enum MacCommandType commandType)
     return 0;
 }
 
+std::ostream&
+operator<<(std::ostream& os, const MacCommand& command)
+{
+    command.Print(os);
+    return os;
+}
+
 //////////////////
 // LinkCheckReq //
 //////////////////
