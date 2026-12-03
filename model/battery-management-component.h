@@ -11,6 +11,8 @@
 
 #include "ns3/network-controller-components.h"
 
+#include <unordered_set>
+
 namespace ns3
 {
 namespace lorawan
@@ -41,7 +43,18 @@ class BatteryManagementComponent : public NetworkControllerComponent
 
     void OnFailedReply(Ptr<EndDeviceStatus> status, Ptr<NetworkStatus> networkStatus) override;
 
+    std::unordered_set<uint32_t> m_managedDevices;
+
   private:
+    bool UpdateBatteryInformation(const Ptr<const EndDeviceStatus>& status);
+
+    std::unordered_map<uint32_t, Time> m_lastUpdate;
+    std::unordered_map<uint32_t, double> m_batteryLevel;
+    std::unordered_map<uint32_t, double> m_dischargeRate;
+    std::unordered_map<uint32_t, uint8_t> m_maxDutyCycle;
+
+    Time m_lowBatteryThreshold;
+    uint8_t m_initialMaxDutyCycle;
 };
 
 } // namespace lorawan

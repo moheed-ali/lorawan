@@ -124,6 +124,7 @@ main(int argc, char* argv[])
         LogComponentDisable("BatteryControlExample", LOG_PREFIX_ALL);
         // LogComponentDisable("CustomTracker", LOG_PREFIX_ALL);
         // LogComponentEnable("LoraRadioEnergyModel", LOG_LEVEL_ALL);
+        LogComponentEnable("BatteryManagementComponent", LOG_LEVEL_ALL);
     }
 
     /* Global options */
@@ -305,6 +306,7 @@ main(int argc, char* argv[])
 
         // Add battery management component
         auto bmc = CreateObject<BatteryManagementComponent>();
+        bmc->m_managedDevices.emplace(0);
         nsApp->AddComponent(bmc);
     }
 
@@ -318,6 +320,7 @@ main(int argc, char* argv[])
         basicSourceHelper.Set("BasicEnergySourceInitialEnergyJ",
                               DoubleValue(118.8)); // Energy in J of 10 mAH battery
         basicSourceHelper.Set("BasicEnergySupplyVoltageV", DoubleValue(3.3));
+        basicSourceHelper.Set("BasicEnergyLowBatteryThreshold", DoubleValue(0.01));
         basicSourceHelper.Set("PeriodicEnergyUpdateInterval",
                               TimeValue(Time::Max())); // Only update on demand
         auto sources = basicSourceHelper.Install(endDeviceNodes);
