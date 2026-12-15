@@ -596,6 +596,7 @@ EndDeviceLorawanMac::DoSend(Ptr<Packet> packet)
         LorawanMacHeader macHdr;
         packet->RemoveHeader(macHdr);
         LoraFrameHeader frameHdr;
+        frameHdr.SetAsUplink();
         packet->RemoveHeader(frameHdr);
     }
 

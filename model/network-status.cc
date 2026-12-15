@@ -191,6 +191,7 @@ NetworkStatus::GetEndDeviceStatus(Ptr<const Packet> packet)
     // Get the address
     LorawanMacHeader mHdr;
     LoraFrameHeader fHdr;
+    fHdr.SetAsUplink();
     Ptr<Packet> myPacket = packet->Copy();
     myPacket->RemoveHeader(mHdr);
     myPacket->RemoveHeader(fHdr);

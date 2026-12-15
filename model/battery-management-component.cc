@@ -109,6 +109,7 @@ BatteryManagementComponent::UpdateBatteryInformation(const Ptr<const EndDeviceSt
     LorawanMacHeader mHdr;
     packet->RemoveHeader(mHdr);
     LoraFrameHeader fHdr;
+    fHdr.SetAsUplink();
     packet->RemoveHeader(fHdr);
     for (const auto& c : fHdr.GetCommands())
     {

@@ -269,7 +269,7 @@ EndDeviceStatus::InsertReceivedPacket(Ptr<const Packet> receivedPacket, const Ad
         LorawanMacHeader currentMacHdr;
         packetCopy->RemoveHeader(currentMacHdr);
         LoraFrameHeader currentFrameHdr;
-        frameHdr.SetAsUplink();
+        currentFrameHdr.SetAsUplink();
         packetCopy->RemoveHeader(currentFrameHdr);
 
         NS_LOG_DEBUG("Received packet's frame counter: " << unsigned(frameHdr.GetFCnt())
