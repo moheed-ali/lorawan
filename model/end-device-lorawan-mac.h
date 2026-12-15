@@ -186,6 +186,14 @@ class EndDeviceLorawanMac : public LorawanMac
     double GetAggregatedDutyCycle();
 
     /**
+     * Set the maximum aggregated duty cycle to 1/2^maxDutyCycle, as a DutyCycleReq would, but
+     * without answering. Used to configure the device before deployment.
+     *
+     * @param maxDutyCycle The LoRaWAN MaxDutyCycle exponent [0-15].
+     */
+    void SetMaxDutyCycle(uint8_t maxDutyCycle);
+
+    /**
      * Set the frame type to send when the Send method is called.
      *
      * @param fType The frame type.

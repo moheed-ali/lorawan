@@ -908,6 +908,14 @@ EndDeviceLorawanMac::OnDutyCycleReq(uint8_t maxDutyCycle)
 }
 
 void
+EndDeviceLorawanMac::SetMaxDutyCycle(uint8_t maxDutyCycle)
+{
+    NS_LOG_FUNCTION(this << unsigned(maxDutyCycle));
+    NS_ASSERT_MSG(!(maxDutyCycle & 0xF0), "maxDutyCycle > 4 bits");
+    m_aggregatedDutyCycle = 1 / std::pow(2, maxDutyCycle);
+}
+
+void
 EndDeviceLorawanMac::OnDevStatusReq()
 {
     NS_LOG_FUNCTION(this);

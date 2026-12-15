@@ -11,9 +11,14 @@
  *   - none:     no control, devices transmit at the base period until the battery is empty;
  *   - fixed:    all devices use one longer period chosen at deployment so that a worst-case
  *               (SF12) device lasts until the target lifetime;
- *   - adaptive: the network server's BatteryManagementComponent polls the battery level of every
- *               device (DevStatusReq) and lowers its maximum duty cycle (DutyCycleReq) whenever
- *               the estimated remaining time is shorter than the time left until the target.
+ *   - adaptive: every device starts with a conservative MaxDutyCycle set at deployment
+ *               (--initialMaxDutyCycle, by default derived so that an SF12 device lasts until
+ *               the target). The network server's BatteryManagementComponent (target-lifetime
+ *               controller) then polls each device's battery (DevStatusReq, every
+ *               --statusInterval hours), measures its drain rate and tightens or relaxes its
+ *               maximum duty cycle (DutyCycleReq) so that the battery lasts until the target.
+ *               Because the limit is a fraction of airtime, the same default throttles far
+ *               (SF12) devices but not near (SF7) ones.
  *
  * Spreading factors are assigned from the link budget (SetSpreadingFactorsUp), so energy per
  * packet differs between devices. One CSV row per end device is written to --outFile.
@@ -155,6 +160,8 @@ main(int argc, char* argv[])
     double fixedPeriodMin = 0;   // 0 = derived from target and worstPacketJ
     double worstPacketJ = 0.30;  // measured SF12 energy per uplink (battery-control-example)
     bool sfFromLink = true;
+    double statusIntervalH = 6; // adaptive: time between battery requests
+    int32_t initialMaxDutyCycle = -1; // adaptive: limit set at deployment (0 = none, -1 = auto)
     std::string outFile = "battery-lifetime.csv";
 
     CommandLine cmd(__FILE__);
@@ -172,12 +179,23 @@ main(int argc, char* argv[])
                  worstPacketJ);
     cmd.AddValue("sfFromLink", "Assign SF from link budget (true) or SF12 for all (false)",
                  sfFromLink);
+    cmd.AddValue("statusInterval",
+                 "Adaptive mode: minimum hours between battery requests to a device "
+                 "(0 = with every reply)",
+                 statusIntervalH);
+    cmd.AddValue("initialMaxDutyCycle",
+                 "Adaptive mode: MaxDutyCycle exponent N (limit 1/2^N) configured in every "
+                 "device at deployment, then adjusted by the controller (0 = no limit, "
+                 "-1 = derived like the fixed period: an SF12 device lasts until the target)",
+                 initialMaxDutyCycle);
     cmd.AddValue("outFile", "Per-device results CSV", outFile);
     cmd.Parse(argc, argv);
 
     NS_ABORT_MSG_IF(mode != "none" && mode != "fixed" && mode != "adaptive",
                     "mode must be none, fixed or adaptive");
     NS_ABORT_MSG_IF(targetDays <= 0 || endDevNum == 0 || gwNum == 0, "invalid parameters");
+    NS_ABORT_MSG_IF(initialMaxDutyCycle < -1 || initialMaxDutyCycle > 15,
+                    "initialMaxDutyCycle must be -1 (auto) or 0-15");
     if (simDays <= 0)
     {
         simDays = 1.25 * targetDays;
@@ -195,6 +213,20 @@ main(int argc, char* argv[])
             fixedPeriodMin = std::max(basePeriodMin, targetDays * 24 * 60 / packets);
         }
         period = Minutes(fixedPeriodMin);
+    }
+
+    if (mode == "adaptive" && initialMaxDutyCycle == -1)
+    {
+        // Limit 1/2^N at most the duty cycle of an SF12 device sending at the fixed-mode period
+        double packets = batteryJ * (1 - lowBatteryFraction) / worstPacketJ;
+        double periodS = std::max(basePeriodMin * 60, targetDays * 86400 / packets);
+        LoraTxParameters sf12;
+        sf12.spreadingFactor = 12;
+        sf12.lowDataRateOptimize = true;
+        const uint32_t phyPayload = 43 + 1 + 8 + 4; // app + MHDR + FHDR/FPort + MIC
+        double airtimeS = LoraPhy::GetTimeOnAir(phyPayload, sf12).GetSeconds();
+        initialMaxDutyCycle =
+            static_cast<int32_t>(std::clamp(std::ceil(-std::log2(airtimeS / periodS)), 0.0, 15.0));
     }
 
     Config::SetDefault("ns3::EndDeviceLorawanMac::ADR", BooleanValue(false));
@@ -331,6 +363,8 @@ main(int argc, char* argv[])
     {
         bmc = CreateObject<BatteryManagementComponent>();
         bmc->SetAttribute("TargetLifetime", TimeValue(Days(targetDays)));
+        bmc->SetAttribute("StatusRequestInterval", TimeValue(Hours(statusIntervalH)));
+        bmc->SetAttribute("MinUsableLevel", DoubleValue(lowBatteryFraction));
         nsApp->AddComponent(bmc);
     }
     for (uint32_t i = 0; i < endDeviceLoraNetDevices.GetN(); ++i)
@@ -345,6 +379,10 @@ main(int argc, char* argv[])
         if (bmc)
         {
             bmc->m_managedDevices.emplace(devAddr);
+            if (initialMaxDutyCycle > 0)
+            {
+                mac->SetMaxDutyCycle(initialMaxDutyCycle);
+            }
         }
         dev->GetPhy()->TraceConnectWithoutContext("StartSending",
                                                   MakeBoundCallback(&OnDeviceStartSending, nodeId));
@@ -357,7 +395,8 @@ main(int argc, char* argv[])
     }
     nsApp->TraceConnectWithoutContext("ReceivedPacket", MakeCallback(&OnServerReceived));
 
-    NS_LOG_INFO("mode=" << mode << " period=" << period.As(Time::MIN) << " target=" << targetDays
+    NS_LOG_INFO("mode=" << mode << " initialMaxDutyCycle=" << initialMaxDutyCycle
+                        << " period=" << period.As(Time::MIN) << " target=" << targetDays
                         << "d sim=" << simDays << "d devices=" << endDevNum);
 
     Simulator::Stop(Days(simDays));
@@ -370,7 +409,7 @@ main(int argc, char* argv[])
     std::ofstream of(outFile);
     of << "run,mode,target_days,sim_days,period_min,node_id,devaddr,sf,distance_m,battery_j,"
           "final_battery_frac,death_day,alive_at_target,sent,received,rx_until_target,"
-          "max_gap_h_until_target,final_max_duty_cycle,gw_downlinks\n";
+          "max_gap_h_until_target,initial_max_duty_cycle,final_max_duty_cycle,gw_downlinks\n";
     for (uint32_t i = 0; i < endDeviceLoraNetDevices.GetN(); ++i)
     {
         auto dev = DynamicCast<LoraNetDevice>(endDeviceLoraNetDevices.Get(i));
@@ -412,6 +451,7 @@ main(int argc, char* argv[])
            << (dead ? std::to_string(rec.death.GetDays()) : "") << ","
            << (rec.death > target ? 1 : 0) << "," << rec.sent << "," << rec.rxTimes.size()
            << "," << rxUntilTarget << "," << maxGap.GetHours() << ","
+           << (mode == "adaptive" ? initialMaxDutyCycle : 0) << ","
            << -std::log2(mac->GetAggregatedDutyCycle()) << "," << g_gwTransmissions << "\n";
     }
     of.close();
