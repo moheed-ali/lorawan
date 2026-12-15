@@ -8,6 +8,7 @@ set(base_examples
     parallel-reception-example
     frame-counter-update
     battery-control-example
+    battery-lifetime-example
 )
 
 foreach(

@@ -55,6 +55,7 @@ class BatteryManagementComponent : public NetworkControllerComponent
 
     Time m_lowBatteryThreshold;
     uint8_t m_initialMaxDutyCycle;
+    Time m_targetLifetime; //!< Target lifetime (0 = use m_lowBatteryThreshold)
 };
 
 } // namespace lorawan

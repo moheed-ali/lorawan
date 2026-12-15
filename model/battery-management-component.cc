@@ -45,7 +45,15 @@ BatteryManagementComponent::GetTypeId()
                           "used as starting point for battery optimization (first sent)",
                           UintegerValue(7), // EU: 7 is first val < 1%
                           MakeUintegerAccessor(&BatteryManagementComponent::m_initialMaxDutyCycle),
-                          MakeUintegerChecker<uint8_t>(1, 15));
+                          MakeUintegerChecker<uint8_t>(1, 15))
+            .AddAttribute("TargetLifetime",
+                          "Target battery lifetime, counted from the start of the simulation (e.g., "
+                          "the scheduled battery replacement). If non-zero, the duty cycle is "
+                          "lowered whenever the estimated remaining time is shorter than the time "
+                          "left until the target, instead of using LowBatteryThreshold",
+                          TimeValue(Seconds(0)),
+                          MakeTimeAccessor(&BatteryManagementComponent::m_targetLifetime),
+                          MakeTimeChecker(Seconds(0)));
     return tid;
 }
 
@@ -86,7 +94,12 @@ BatteryManagementComponent::BeforeSendingReply(Ptr<EndDeviceStatus> status,
         NS_LOG_DEBUG("devaddr=" << devaddr << ", batteryLevel=" << m_batteryLevel[devaddr]
                                 << "%, dischargeRate=" << m_dischargeRate[devaddr]
                                 << "Hz, offEstimate=" << offEstimate.As(Time::D));
-        if (offEstimate < m_lowBatteryThreshold && m_maxDutyCycle[devaddr] < 15)
+        auto threshold = m_lowBatteryThreshold;
+        if (m_targetLifetime.IsStrictlyPositive())
+        {
+            threshold = m_targetLifetime - Simulator::Now();
+        }
+        if (offEstimate < threshold && m_maxDutyCycle[devaddr] < 15)
         {
             m_maxDutyCycle[devaddr] += (m_maxDutyCycle[devaddr]) ? 1 : m_initialMaxDutyCycle;
             auto dcr = Create<DutyCycleReq>(m_maxDutyCycle[devaddr]);
