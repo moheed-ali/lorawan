@@ -33,13 +33,26 @@ Then, you need to:
 1. Clone this repository inside the `src` directory therein, and
 1. Checkout the current ns-3 version supported by this module.
 
-To install this module at the latest commit, you can use the following all-in-one command:
+To install this fork ([moheed-ali/lorawan](https://github.com/moheed-ali/lorawan), branch `loop`,
+which includes the battery management component) together with the ns-3 version it supports
+(currently ns-3.49), you can use the following all-in-one command:
 
 ```bash
 git clone https://gitlab.com/nsnam/ns-3-dev.git && cd ns-3-dev &&
-git clone https://github.com/signetlabdei/lorawan src/lorawan &&
+git clone -b loop https://github.com/moheed-ali/lorawan.git src/lorawan &&
 tag=$(< src/lorawan/NS3-VERSION) && tag=${tag#release } && git checkout $tag -b $tag
 ```
+
+Then build only the lorawan module and run the battery management example:
+
+```bash
+./ns3 configure --enable-tests --enable-examples --enable-modules lorawan &&
+./ns3 build &&
+./ns3 run battery-control-example
+```
+
+To install the upstream module instead, replace the second line with
+`git clone https://github.com/signetlabdei/lorawan src/lorawan &&`.
 
 **Note**: When switching to any previous commit, *including the latest release*, always make sure to also checkout ns-3 to the correct version (`NS3-VERSION` file at the root of this repository) supported at that point in time.
 
@@ -86,6 +99,8 @@ The module includes the following examples:
 * `frame-counter-update`
 * `lorawan-energy-model-example`
 * `parallel-reception-example`
+* `battery-control-example`: network-server battery management that lowers the maximum duty cycle
+  of managed devices (`DutyCycleReq`) when their estimated remaining battery time drops below a threshold
 
 Examples can be run via the `./ns3 run example-name` command (refer to `./ns3 run --help` for more options).
 
